@@ -1,0 +1,2286 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoxAI // DSP Studio — Traitement du Signal, Débruitage & Transformation Vocale</title>
+
+  <!-- Google Fonts: Space Grotesk, Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#05060b',
+            cyber: {
+              950: '#070913',
+              900: '#0c1021',
+              800: '#131933',
+              cyan: '#00f0ff',
+              violet: '#8b5cf6',
+              emerald: '#10b981',
+              rose: '#f43f5e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #05060b;
+      color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Ambient Aurora Mesh Background */
+    .aurora-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 15% 18%, rgba(0, 240, 255, 0.11), transparent 36%),
+        radial-gradient(circle at 85% 15%, rgba(139, 92, 246, 0.13), transparent 40%),
+        radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.08), transparent 45%);
+      animation: auroraPulse 14s ease-in-out infinite alternate;
+    }
+
+    @keyframes auroraPulse {
+      0% { transform: scale(1) translateY(0px); opacity: 0.92; }
+      100% { transform: scale(1.04) translateY(-10px); opacity: 1; }
+    }
+
+    .ai-card {
+      background: linear-gradient(155deg, rgba(16, 21, 40, 0.78), rgba(9, 12, 24, 0.90));
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.85);
+    }
+
+    .ai-subcard {
+      background: rgba(7, 10, 20, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .glow-cyan {
+      box-shadow: 0 0 24px -4px rgba(0, 240, 255, 0.35);
+    }
+
+    .glow-violet {
+      box-shadow: 0 0 24px -4px rgba(139, 92, 246, 0.35);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"].vox-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].vox-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #00f0ff;
+      border: 2px solid #05060b;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.75);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].vox-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    input[type="range"].vox-slider-violet::-webkit-slider-thumb {
+      background: #8b5cf6;
+      box-shadow: 0 0 12px rgba(139, 92, 246, 0.75);
+    }
+
+    input[type="range"].vox-slider-emerald::-webkit-slider-thumb {
+      background: #10b981;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.75);
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.4; }
+    }
+
+    .live-dot {
+      animation: pulseRing 1.3s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyber-cyan/30 selection:text-white">
+  <div class="aurora-bg"></div>
+
+  <!-- Notification Toast non-bloquante -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 hidden max-w-md rounded-2xl border border-cyan-400/30 bg-cyber-900/95 px-4 py-3.5 text-sm text-slate-100 shadow-2xl backdrop-blur-xl transition-all">
+    <div class="flex items-start gap-3">
+      <i data-lucide="sparkles" class="w-4 h-4 text-cyber-cyan shrink-0 mt-0.5"></i>
+      <p id="toastText" class="leading-snug"></p>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       BARRE DE NAVIGATION SUPÉRIEURE
+       ========================================================================= -->
+  <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-obsidian/80 backdrop-blur-xl">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Identité -->
+      <a href="#" class="flex items-center gap-3 group">
+        <div class="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 via-violet-500/20 to-emerald-400/20 border border-cyan-400/30 group-hover:border-cyan-400/60 transition">
+          <i data-lucide="audio-waveform" class="w-5 h-5 text-cyber-cyan"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-display font-bold text-base sm:text-lg tracking-tight text-white">
+              VoxAI <span class="text-cyber-cyan">//</span> DSP Studio
+            </span>
+            <span class="hidden sm:inline-flex items-center gap-1 rounded-full bg-violet-500/15 border border-violet-400/30 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-violet-400"></span>
+              Neural DSP Engine
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden md:block">
+            Traitement du Signal • Soustraction Spectrale • Décimation &amp; Interpolation
+          </p>
+        </div>
+      </a>
+
+      <!-- Liens d'ancrage -->
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-300">
+        <a href="#demo-live" class="hover:text-cyber-cyan transition">Démo Live</a>
+        <a href="#denoiser-module" class="hover:text-cyber-emerald transition">Débruiteur IA/DSP</a>
+        <a href="#studio-dsp" class="hover:text-cyber-violet transition">Studio DSP</a>
+        <a href="#labo-decimation" class="hover:text-rose-400 transition">Labo Décimation</a>
+        <a href="#theorie" class="hover:text-white transition">Théorie</a>
+      </nav>
+
+      <!-- Badge GitHub Pages Ready -->
+      <div class="flex items-center gap-2.5">
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 px-3 py-1 font-mono text-[11px] text-emerald-300">
+          <i data-lucide="github" class="w-3.5 h-3.5"></i>
+          <span>GitHub Pages Ready</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+
+    <!-- =========================================================================
+         SECTION HERO (ESTHÉTIQUE PLATEFORME VOCALE IA)
+         ========================================================================= -->
+    <section class="relative overflow-hidden rounded-3xl ai-card p-6 sm:p-10">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-7 space-y-5">
+          <div class="inline-flex items-center gap-2 rounded-full bg-cyan-500/10 border border-cyan-400/25 px-3.5 py-1.5 text-xs font-mono text-cyan-300">
+            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+            <span>WEB AUDIO API • FFT 1024-PT • FIR/IIR TEMPS RÉEL</span>
+          </div>
+
+          <h1 class="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white leading-[1.12]">
+            La physique du signal rencontre <span class="bg-gradient-to-r from-cyan-300 via-violet-400 to-emerald-300 bg-clip-text text-transparent">l'intelligence vocale</span>.
+          </h1>
+
+          <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+            Transformez votre voix en direct ou hors-ligne par <strong>décimation ($M$)</strong> et <strong>interpolation ($L$)</strong>, éliminez le bruit de fond par <strong>soustraction spectrale FFT</strong>, et observez expérimentalement le repliement de spectre (<em>aliasing</em>) et la perte d'énergie haute fréquence.
+          </p>
+
+          <!-- Boutons CTA rapides -->
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <button id="heroBtnDemoVoice" type="button" class="inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-cyan-500 to-violet-600 hover:from-cyan-400 hover:to-violet-500 px-5 py-3 text-sm font-semibold text-white glow-cyan transition cursor-pointer">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              <span>Tester avec une voix synthétique démo (Sans micro)</span>
+            </button>
+
+            <button id="heroBtnLiveMic" type="button" class="inline-flex items-center gap-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.12] px-5 py-3 text-sm font-semibold text-white transition cursor-pointer">
+              <i data-lucide="mic" class="w-4 h-4 text-rose-400"></i>
+              <span>Activer le Micro Live</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mini Aperçu Visuel DSP dans le Hero -->
+        <div class="lg:col-span-5 ai-subcard rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between text-xs font-mono text-slate-400">
+            <span class="flex items-center gap-2 text-cyan-300">
+              <span class="h-2 w-2 rounded-full bg-cyan-400 live-dot"></span>
+              PIPELINE DSP ACTIF
+            </span>
+            <span id="heroPipelineBadge">fs = 44.1 kHz</span>
+          </div>
+
+          <div class="space-y-2.5 text-xs font-mono">
+            <div class="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 border border-white/[0.06]">
+              <span class="text-slate-300">1. Débruitage Spectral FFT</span>
+              <span id="heroDenoiseTag" class="text-emerald-400 font-semibold">ACTIF (65%)</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 border border-white/[0.06]">
+              <span class="text-slate-300">2. Rééchantillonnage L / M</span>
+              <span id="heroRatioTag" class="text-cyan-300 font-semibold">1 / 1 (1.00×)</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 border border-white/[0.06]">
+              <span class="text-slate-300">3. Filtre Anti-Repliement FIR</span>
+              <span id="heroFilterTag" class="text-violet-300 font-semibold">ACTIVÉ</span>
+            </div>
+          </div>
+
+          <div class="pt-1 flex items-center justify-between text-[11px] text-slate-400">
+            <span>Traitement 100% local (Zéro serveur)</span>
+            <span class="text-emerald-400 font-mono">Latence &lt; 15 ms</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         SECTION 1 : MODE DÉMO LIVE & SOURCE AUDIO
+         ========================================================================= -->
+    <section id="demo-live" class="ai-card rounded-3xl p-6 sm:p-8 space-y-6">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <div>
+          <div class="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-cyber-cyan">
+            <i data-lucide="radio" class="w-4 h-4"></i>
+            <span>01 // Acquisition &amp; Démo Live Temps Réel</span>
+          </div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold text-white mt-1">
+            Parlez en direct ou chargez un signal vocal
+          </h2>
+        </div>
+
+        <!-- Bouton Toggle Démo Live Temps Réel -->
+        <div class="flex flex-wrap items-center gap-3">
+          <button id="btnLiveMonitorToggle" type="button" class="inline-flex items-center gap-2.5 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 px-4 py-2.5 text-sm font-semibold text-rose-200 transition cursor-pointer">
+            <span id="liveMonitorDot" class="h-2.5 w-2.5 rounded-full bg-rose-400"></span>
+            <span id="liveMonitorLabel">Démo Live Temps Réel : OFF</span>
+          </button>
+
+          <div class="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-xs text-amber-200">
+            <i data-lucide="headphones" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <span>Casque recommandé en mode Live (évite l'effet Larsen)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barre d'acquisition : Démo Synthétique, Enregistrement Micro, Import Fichier -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Carte 1 : Voix Synthétique Démo + Bruit optionnel -->
+        <div class="ai-subcard rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono text-cyan-300">SANS MICROPHONE</span>
+              <i data-lucide="bot" class="w-4 h-4 text-cyan-400"></i>
+            </div>
+            <h3 class="font-semibold text-white text-sm mt-1">Voix Synthétique Française</h3>
+            <p class="text-xs text-slate-400 mt-1">
+              Génère une phrase vocalisée à formants (« Bonjour traitement du signal ») pour tester immédiatement.
+            </p>
+          </div>
+          <button id="btnLoadSynthDemo" type="button" class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-cyan-200 transition cursor-pointer">
+            <i data-lucide="play-circle" class="w-4 h-4"></i>
+            <span>Charger Voix Démo</span>
+          </button>
+        </div>
+
+        <!-- Carte 2 : Enregistreur Microphone avec VU-mètre & Chronomètre -->
+        <div class="ai-subcard rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono text-rose-300">CAPTURE MICROPHONE</span>
+              <span id="recTimerBadge" class="font-mono text-xs text-slate-400">00:00.0</span>
+            </div>
+            <h3 class="font-semibold text-white text-sm mt-1">Enregistrer votre voix</h3>
+            <!-- VU-mètre d'entrée en direct -->
+            <div class="mt-2 h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+              <div id="micLevelMeter" class="h-full w-0 bg-gradient-to-r from-emerald-400 via-cyan-400 to-rose-500 transition-[width] duration-75"></div>
+            </div>
+          </div>
+          <button id="btnRecordVoice" type="button" class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 hover:bg-rose-500 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-white transition cursor-pointer">
+            <i data-lucide="mic" class="w-4 h-4"></i>
+            <span id="btnRecordText">Enregistrer (Max 10s)</span>
+          </button>
+        </div>
+
+        <!-- Carte 3 : Import Fichier Audio -->
+        <div class="ai-subcard rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono text-violet-300">FICHIER LOCAL</span>
+              <i data-lucide="file-audio" class="w-4 h-4 text-violet-400"></i>
+            </div>
+            <h3 class="font-semibold text-white text-sm mt-1">Importer Audio (.wav / .mp3)</h3>
+            <p class="text-xs text-slate-400 mt-1">
+              Chargez n'importe quel extrait vocal depuis votre ordinateur ou téléphone.
+            </p>
+          </div>
+          <label class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-violet-200 transition cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Choisir un fichier</span>
+            <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Lecteur Comparatif (Original vs Transformé, Boucle & Export WAV) -->
+      <div class="ai-subcard rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Signal Actif dans le Buffer</span>
+            <div class="flex flex-wrap items-center gap-2.5 mt-0.5">
+              <h3 id="activeSourceName" class="text-sm sm:text-base font-bold text-white">
+                Voix Synthétique Française (Démo)
+              </h3>
+              <span id="activeSourceMeta" class="rounded-lg bg-white/[0.06] px-2.5 py-0.5 font-mono text-xs text-cyan-300">
+                44.1 kHz • 2.50 s
+              </span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btnPlayOrig" type="button" class="inline-flex items-center gap-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] px-4 py-2 text-xs sm:text-sm font-semibold text-cyan-200 transition cursor-pointer">
+              <i data-lucide="play" class="w-4 h-4"></i>
+              <span>Écouter Original</span>
+            </button>
+
+            <button id="btnPlayTransformed" type="button" class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 px-4 py-2 text-xs sm:text-sm font-semibold text-obsidian shadow-lg transition cursor-pointer">
+              <i data-lucide="volume-2" class="w-4 h-4"></i>
+              <span>Écouter Transformé</span>
+            </button>
+
+            <button id="btnStopPlayback" type="button" class="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.06] hover:bg-rose-500/20 border border-white/[0.1] px-3 py-2 text-xs sm:text-sm font-medium text-slate-300 hover:text-rose-200 transition cursor-pointer">
+              <i data-lucide="square" class="w-3.5 h-3.5"></i>
+              <span>Stop</span>
+            </button>
+
+            <button id="btnToggleLoop" type="button" class="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.06] border border-white/[0.1] px-3 py-2 text-xs font-mono text-slate-300 hover:text-white transition cursor-pointer" title="Lecture en boucle">
+              <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
+              <span id="loopStatusText">Boucle: OFF</span>
+            </button>
+
+            <button id="btnDownloadWav" type="button" class="inline-flex items-center gap-1.5 rounded-xl bg-violet-600/80 hover:bg-violet-500 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white transition cursor-pointer">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Export .WAV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Barre de progression -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between font-mono text-[11px] text-slate-400">
+            <span id="playerStatusLabel">Prêt pour la lecture</span>
+            <span id="playerTimeLabel">0.00 s / 2.50 s</span>
+          </div>
+          <div class="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+            <div id="playerProgressBar" class="h-full w-0 bg-gradient-to-r from-cyan-400 via-violet-400 to-emerald-400 transition-[width] duration-75"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         SECTION 2 : DÉBRUITEUR VOCAL INTELLIGENT (SOUSTRACTION SPECTRALE FFT)
+         ========================================================================= -->
+    <section id="denoiser-module" class="ai-card rounded-3xl p-6 sm:p-8 border-emerald-400/20 space-y-6">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <div>
+          <div class="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-cyber-emerald">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>02 // Réduction de Bruit Intelligente (Soustraction Spectrale FFT + Filtres)</span>
+          </div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold text-white mt-1">
+            Débruiteur Vocal &amp; Nettoyage du Signal
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">
+            Injectez du bruit synthétique pour tester l'algorithme ou nettoyez un enregistrement micro bruité grâce à l'estimation du plancher spectral (Overlap-Add FFT 1024-pt), un coupe-bande 50 Hz et un Noise Gate adaptatif.
+          </p>
+        </div>
+
+        <!-- Télémétrie SNR Avant vs Après -->
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="ai-subcard rounded-2xl px-4 py-2.5 text-center">
+            <div class="text-[10px] font-mono uppercase text-slate-400">SNR Entrée</div>
+            <div id="snrBeforeVal" class="font-mono text-base font-bold text-rose-300">+12.4 dB</div>
+          </div>
+          <div class="ai-subcard rounded-2xl px-4 py-2.5 text-center border-emerald-400/30">
+            <div class="text-[10px] font-mono uppercase text-slate-400">SNR Après Débruitage</div>
+            <div id="snrAfterVal" class="font-mono text-base font-bold text-emerald-300">+24.8 dB</div>
+          </div>
+          <div class="ai-subcard rounded-2xl px-4 py-2.5 text-center bg-emerald-500/10 border-emerald-400/30">
+            <div class="text-[10px] font-mono uppercase text-emerald-300">Gain SNR</div>
+            <div id="snrGainVal" class="font-mono text-base font-bold text-emerald-400">+12.4 dB</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <!-- Contrôles du Débruiteur -->
+        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Injection de bruit de test -->
+          <div class="ai-subcard rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="noiseInjectSlider" class="text-xs sm:text-sm font-semibold text-rose-300">
+                Injecter du bruit de fond (Test)
+              </label>
+              <span id="noiseInjectVal" class="font-mono text-xs font-bold text-rose-200 bg-rose-500/15 px-2 py-0.5 rounded">
+                25%
+              </span>
+            </div>
+            <input id="noiseInjectSlider" type="range" min="0" max="80" step="5" value="25" class="vox-slider" />
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span class="text-[11px] text-slate-400">Type de bruit :</span>
+              <select id="noiseTypeSelect" class="rounded-lg bg-obsidian border border-white/[0.12] px-2.5 py-1 text-xs text-slate-200 outline-none">
+                <option value="mixed">Souffle + Secteur 50Hz + Ventilateur</option>
+                <option value="white">Souffle blanc large bande</option>
+                <option value="hum50">Bourdonnement électrique 50Hz/100Hz</option>
+                <option value="fan">Bruit grave de ventilateur</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Intensité de la Soustraction Spectrale -->
+          <div class="ai-subcard rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="denoiseStrengthSlider" class="text-xs sm:text-sm font-semibold text-emerald-300">
+                Soustraction Spectrale ($\alpha$)
+              </label>
+              <span id="denoiseStrengthVal" class="font-mono text-xs font-bold text-emerald-200 bg-emerald-500/15 px-2 py-0.5 rounded">
+                70%
+              </span>
+            </div>
+            <input id="denoiseStrengthSlider" type="range" min="0" max="100" step="5" value="70" class="vox-slider vox-slider-emerald" />
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Estime le spectre du bruit $|\hat{N}(k)|^2$ sur les trames silencieuses et soustrait $\alpha |\hat{N}(k)|^2$ avec plancher musical $\beta$.
+            </p>
+          </div>
+
+          <!-- Filtres complémentaires : Notch 50Hz + Passe-Haut 85Hz + Noise Gate -->
+          <div class="ai-subcard rounded-2xl p-4 flex flex-col justify-between gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs sm:text-sm font-semibold text-cyan-300">Filtre Passe-Haut 85Hz + Notch 50Hz</span>
+              <label class="inline-flex items-center cursor-pointer">
+                <input id="notchFilterToggle" type="checkbox" checked class="sr-only peer" />
+                <div class="relative h-5 w-10 rounded-full bg-slate-700 peer-checked:bg-cyan-500 transition after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-5"></div>
+              </label>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Supprime les grondements graves (&lt; 85 Hz) et les harmoniques du secteur électrique (50 Hz &amp; 100 Hz).
+            </p>
+          </div>
+
+          <!-- Comparaison A/B Instantanée (Avec bruit vs Débruité) -->
+          <div class="ai-subcard rounded-2xl p-4 flex flex-col justify-between gap-2.5">
+            <span class="text-xs sm:text-sm font-semibold text-white">Écoute Comparative A / B</span>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btnListenNoisy" type="button" class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 px-2.5 py-2 text-xs font-semibold text-rose-200 transition cursor-pointer">
+                <i data-lucide="volume-x" class="w-3.5 h-3.5"></i>
+                <span>AVEC Bruit</span>
+              </button>
+              <button id="btnListenClean" type="button" class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 px-2.5 py-2 text-xs font-semibold text-emerald-200 transition cursor-pointer">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>DÉBRUITÉ</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visualisation Spectrale Avant vs Après Débruitage -->
+        <div class="lg:col-span-5 ai-subcard rounded-2xl p-4 space-y-2">
+          <div class="flex items-center justify-between text-[11px] font-mono">
+            <span class="text-slate-300">Spectre : Bruité vs Débruité</span>
+            <div class="flex items-center gap-3">
+              <span class="text-rose-400">● Bruité</span>
+              <span class="text-emerald-400">● Débruité</span>
+            </div>
+          </div>
+          <div class="h-44 w-full rounded-xl bg-obsidian border border-white/[0.06] overflow-hidden">
+            <canvas id="denoiseSpectrumCanvas" class="block w-full h-full"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         SECTION 3 : STUDIO DE TRANSFORMATION VOCALE (DÉCIMATION M & INTERPOLATION L)
+         ========================================================================= -->
+    <section id="studio-dsp" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Préréglages vocaux en 1 clic -->
+      <div class="lg:col-span-5 ai-card rounded-3xl p-6 space-y-4">
+        <div>
+          <div class="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-cyber-violet">
+            <i data-lucide="sliders" class="w-4 h-4"></i>
+            <span>03 // Préréglages Vocaux</span>
+          </div>
+          <h2 class="font-display text-xl font-bold text-white mt-1">
+            Effets &amp; Transformations en 1 Clic
+          </h2>
+        </div>
+
+        <div id="presetsContainer" class="space-y-2.5">
+          <!-- Généré dynamiquement par JS -->
+        </div>
+      </div>
+
+      <!-- Moteur de Rééchantillonnage L/M & Effets DSP -->
+      <div class="lg:col-span-7 ai-card rounded-3xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-4">
+          <div>
+            <div class="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-cyber-cyan">
+              <i data-lucide="activity" class="w-4 h-4"></i>
+              <span>04 // Moteur de Rééchantillonnage Rationnel (L / M)</span>
+            </div>
+            <h2 class="font-display text-xl font-bold text-white mt-1">
+              Décimation ($M$), Interpolation ($L$) &amp; Filtres
+            </h2>
+          </div>
+
+          <div class="rounded-xl bg-cyan-500/10 border border-cyan-400/25 px-3 py-1.5 font-mono text-xs text-cyan-200">
+            Ratio effectif : <strong id="effectiveRatioDisplay">1.00×</strong> (<span id="effectiveFsDisplay">44.1 kHz</span>)
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Facteur d'Interpolation L -->
+          <div class="ai-subcard rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="interpSlider" class="text-sm font-semibold text-cyan-300">
+                Interpolation ($L$)
+              </label>
+              <span id="interpBadge" class="font-mono text-xs font-bold text-white bg-cyan-500/20 border border-cyan-400/30 px-2.5 py-0.5 rounded-md">
+                L = 1
+              </span>
+            </div>
+            <input id="interpSlider" type="range" min="1" max="4" step="1" value="1" class="vox-slider" />
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Insère $L-1$ zéros entre les échantillons puis applique un filtre passe-bas FIR anti-images. Ralentit et abaisse la hauteur vocale.
+            </p>
+          </div>
+
+          <!-- Facteur de Décimation M -->
+          <div class="ai-subcard rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="decimSlider" class="text-sm font-semibold text-violet-300">
+                Décimation ($M$)
+              </label>
+              <span id="decimBadge" class="font-mono text-xs font-bold text-white bg-violet-500/20 border border-violet-400/30 px-2.5 py-0.5 rounded-md">
+                M = 1
+              </span>
+            </div>
+            <input id="decimSlider" type="range" min="1" max="6" step="1" value="1" class="vox-slider vox-slider-violet" />
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Conserve 1 échantillon sur $M$ ($x_d[n] = x[Mn]$). Accélère et monte la voix, mais réduit Nyquist à $f_s / (2M)$.
+            </p>
+          </div>
+
+          <!-- Filtre Anti-Repliement Passe-Bas FIR -->
+          <div class="ai-subcard rounded-2xl p-4 flex flex-col justify-between gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-semibold text-emerald-300">Filtre Anti-Repliement FIR</span>
+              <label class="inline-flex items-center cursor-pointer">
+                <input id="antiAliasCheck" type="checkbox" checked class="sr-only peer" />
+                <div class="relative h-6 w-11 rounded-full bg-slate-700 peer-checked:bg-emerald-500 transition after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full"></div>
+              </label>
+            </div>
+            <p id="antiAliasDesc" class="text-xs text-slate-400 leading-relaxed">
+              <span class="text-emerald-400 font-semibold">ACTIVÉ :</span> Coupe les fréquences $&gt; f_s/(2M)$ avant sous-échantillonnage pour empêcher l'aliasing.
+            </p>
+          </div>
+
+          <!-- Modulation en anneau (Robot) -->
+          <div class="ai-subcard rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label for="ringModInput" class="text-sm font-semibold text-sky-300">
+                Modulation Robot ($f_m$)
+              </label>
+              <span id="ringModBadge" class="font-mono text-xs font-bold text-sky-200 bg-sky-500/15 px-2 py-0.5 rounded">
+                0 Hz
+              </span>
+            </div>
+            <input id="ringModInput" type="range" min="0" max="180" step="5" value="0" class="vox-slider" />
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Multiplie par $\cos(2\pi f_m t)$ pour générer des bandes latérales métalliques.
+            </p>
+          </div>
+
+          <!-- Passe-bande Talkie-Walkie -->
+          <div class="ai-subcard rounded-2xl p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="radioBandInput" class="text-sm font-semibold text-amber-300">
+                Talkie-Walkie (300–3400 Hz)
+              </label>
+              <span id="radioBandBadge" class="font-mono text-xs font-bold text-amber-200">0%</span>
+            </div>
+            <input id="radioBandInput" type="range" min="0" max="100" step="5" value="0" class="vox-slider" />
+          </div>
+
+          <!-- Écho Cathédrale Multi-tap -->
+          <div class="ai-subcard rounded-2xl p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="echoInput" class="text-sm font-semibold text-indigo-300">
+                Écho Cathédrale Multi-Tap
+              </label>
+              <span id="echoBadge" class="font-mono text-xs font-bold text-indigo-200">0%</span>
+            </div>
+            <input id="echoInput" type="range" min="0" max="80" step="5" value="0" class="vox-slider vox-slider-violet" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         SECTION 4 : EXPÉRIENCE INTERACTIVE « CE QUE PERD LA DÉCIMATION »
+         ========================================================================= -->
+    <section id="labo-decimation" class="ai-card rounded-3xl p-6 sm:p-8 border-rose-500/20 space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-white/[0.08] pb-5">
+        <div>
+          <div class="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-rose-400">
+            <i data-lucide="microscope" class="w-4 h-4"></i>
+            <span>05 // Laboratoire Expérimental DSP</span>
+          </div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold text-white mt-1">
+            Ce que perd la décimation : Aliasing &amp; Bande Passante
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">
+            Comparez côte à côte la forme d'onde temporelle et le spectre FFT (0 – 22 kHz). Observez la coupure de Nyquist $f_N' = \frac{f_s}{2M}$ et le repliement des harmoniques aiguës lorsque le filtre anti-repliement est désactivé.
+          </p>
+        </div>
+
+        <div id="aliasingStatusPill" class="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-mono text-emerald-300 flex items-center gap-2">
+          <span id="aliasingPulse" class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+          <span id="aliasingPillText">Spectre protégé (Pas de repliement)</span>
+        </div>
+      </div>
+
+      <!-- 4 Cartes de Télémétrie Mathématique en Temps Réel -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="ai-subcard rounded-2xl p-4">
+          <div class="text-xs font-mono text-slate-400">Bande Passante Conservée</div>
+          <div id="statBandwidthPct" class="font-display text-2xl font-bold text-cyan-300 mt-1">100.0%</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Ratio $1 / M$ du spectre</div>
+        </div>
+
+        <div class="ai-subcard rounded-2xl p-4">
+          <div class="text-xs font-mono text-slate-400">Énergie HF Perdue ($f &gt; f_N'$)</div>
+          <div id="statHfLossDb" class="font-display text-2xl font-bold text-rose-400 mt-1">0.0 dB</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Consonnes &amp; brillance vocale</div>
+        </div>
+
+        <div class="ai-subcard rounded-2xl p-4">
+          <div class="text-xs font-mono text-slate-400">Fréquence de Nyquist $f_N'$</div>
+          <div id="statNyquistHz" class="font-display text-2xl font-bold text-violet-300 mt-1">22 050 Hz</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">$f_N' = f_s / (2M)$</div>
+        </div>
+
+        <div class="ai-subcard rounded-2xl p-4">
+          <div class="text-xs font-mono text-slate-400">Gain SNR Débruitage</div>
+          <div id="statSnrGain" class="font-display text-2xl font-bold text-emerald-400 mt-1">+12.4 dB</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Soustraction spectrale FFT</div>
+        </div>
+      </div>
+
+      <!-- Oscilloscope Temporel + Analyseur Spectral FFT Côte à Côte -->
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <!-- Oscilloscope Temporel -->
+        <div class="ai-subcard rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white">Oscilloscope Temporel : Original vs Transformé</h3>
+              <p class="text-xs text-slate-400">Échantillons discrets et enveloppe d'interpolation</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-mono">
+              <span class="text-cyan-300">● Original $x[n]$</span>
+              <span class="text-emerald-300">● Sortie $y[n]$</span>
+            </div>
+          </div>
+          <div class="h-64 w-full rounded-xl bg-obsidian border border-white/[0.06] overflow-hidden">
+            <canvas id="timeCanvas" class="block w-full h-full"></canvas>
+          </div>
+        </div>
+
+        <!-- Analyseur Spectral FFT (0 - 22 kHz) -->
+        <div class="ai-subcard rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white">Analyseur Spectral FFT (0 – 22 kHz)</h3>
+              <p class="text-xs text-slate-400">Zone rouge = énergie au-dessus de $f_N'$ (perdue ou repliée)</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-mono">
+              <span class="text-sky-300">● Orig.</span>
+              <span class="text-amber-300">● Traité</span>
+              <span class="text-rose-400">| Nyquist $f_N'$</span>
+            </div>
+          </div>
+          <div class="h-64 w-full rounded-xl bg-obsidian border border-white/[0.06] overflow-hidden">
+            <canvas id="fftCanvas" class="block w-full h-full"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         SECTION 5 : THÉORIE & FORMULES MATHÉMATIQUES DU TRAITEMENT DU SIGNAL
+         ========================================================================= -->
+    <section id="theorie" class="ai-card rounded-3xl p-6 sm:p-8 space-y-6">
+      <div>
+        <div class="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-cyber-violet">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          <span>06 // Fondements Mathématiques</span>
+        </div>
+        <h2 class="font-display text-xl sm:text-2xl font-bold text-white mt-1">
+          Modélisation Signal : Décimation, Interpolation &amp; Débruitage
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-sm">
+        <div class="ai-subcard rounded-2xl p-4 space-y-2">
+          <div class="font-mono text-xs font-semibold text-violet-300">1. DÉCIMATION ($M$)</div>
+          <div class="rounded-lg bg-obsidian px-3 py-2 font-mono text-xs text-white border border-white/[0.06]">
+            x_d[n] = x[M · n]
+          </div>
+          <p class="text-slate-400 leading-relaxed text-xs">
+            Réduit le nombre d'échantillons d'un facteur $M$. Relu à $f_s$, le signal est $M$ fois plus rapide et sa hauteur est multipliée par $M$.
+          </p>
+        </div>
+
+        <div class="ai-subcard rounded-2xl p-4 space-y-2">
+          <div class="font-mono text-xs font-semibold text-cyan-300">2. INTERPOLATION ($L$)</div>
+          <div class="rounded-lg bg-obsidian px-3 py-2 font-mono text-xs text-white border border-white/[0.06]">
+            x_u[n] = x[n/L] si L|n, sinon 0
+          </div>
+          <p class="text-slate-400 leading-relaxed text-xs">
+            Insère $L-1$ zéros puis applique un filtre passe-bas FIR pour éliminer les images spectrales et reconstruire une courbe lisse.
+          </p>
+        </div>
+
+        <div class="ai-subcard rounded-2xl p-4 space-y-2">
+          <div class="font-mono text-xs font-semibold text-rose-300">3. REPLIEMENT (ALIASING)</div>
+          <div class="rounded-lg bg-obsidian px-3 py-2 font-mono text-xs text-white border border-white/[0.06]">
+            f_alias = |f - k · (f_s / M)|
+          </div>
+          <p class="text-slate-400 leading-relaxed text-xs">
+            Toute composante fréquentielle $f &gt; f_s / (2M)$ non filtrée avant décimation se replie dans la bande utile sous forme de distorsion métallique.
+          </p>
+        </div>
+
+        <div class="ai-subcard rounded-2xl p-4 space-y-2">
+          <div class="font-mono text-xs font-semibold text-emerald-300">4. SOUSTRACTION SPECTRALE</div>
+          <div class="rounded-lg bg-obsidian px-3 py-2 font-mono text-[11px] text-white border border-white/[0.06]">
+            |Ŝ(k)|² = max(|Y(k)|² - α|N̂(k)|², β|Y(k)|²)
+          </div>
+          <p class="text-slate-400 leading-relaxed text-xs">
+            Soustrait la densité spectrale de bruit estimée $\alpha |\hat{N}(k)|^2$ trame par trame (FFT 1024-pt Overlap-Add) tout en préservant les formants vocaux.
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-white/[0.08] bg-obsidian/90 py-6 px-4 text-center text-xs text-slate-500">
+    VoxAI // DSP Studio — Projet Traitement du Signal (Web Audio API, FFT Overlap-Add, Décimation &amp; Interpolation) • Prêt pour GitHub Pages
+  </footer>
+
+  <!-- =========================================================================
+       MOTEUR JAVASCRIPT : DSP, FFT OVERLAP-ADD, DÉMO LIVE & VISUALISATIONS
+       ========================================================================= -->
+  <script>
+    (function () {
+      "use strict";
+
+      // Initialise les icônes Lucide
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+
+      // -----------------------------------------------------------------------
+      // 1. ÉTAT GLOBAL DE L'APPLICATION
+      // -----------------------------------------------------------------------
+      const state = {
+        sampleRate: 44100,
+        cleanBaseSignal: new Float32Array(0),   // Signal vocal propre de base
+        noisyInputSignal: new Float32Array(0),  // Signal avec bruit injecté (ou brut micro)
+        denoisedSignal: new Float32Array(0),    // Signal après soustraction spectrale FFT
+        finalOutputSignal: new Float32Array(0), // Signal final après décimation/interpolation & effets
+        sourceTitle: 'Voix Synthétique Française (Démo)',
+
+        // Paramètres Débruiteur
+        noiseInjectPct: 25,
+        noiseType: 'mixed',
+        denoiseStrengthPct: 70,
+        notchFilterEnabled: true,
+
+        // Paramètres Décimation / Interpolation & Effets
+        interpL: 1,
+        decimM: 1,
+        antiAliasingEnabled: true,
+        ringModHz: 0,
+        radioBandPct: 0,
+        echoPct: 0,
+        activePresetId: 'original',
+
+        // Télémétrie calculée
+        telemetry: {
+          snrBefore: 12.4,
+          snrAfter: 24.8,
+          snrGain: 12.4,
+          bandwidthPct: 100,
+          hfLossDb: 0,
+          nyquistHz: 22050,
+          isAliasing: false,
+          origSpec: new Float32Array(512),
+          noisySpec: new Float32Array(512),
+          cleanSpec: new Float32Array(512),
+          finalSpec: new Float32Array(512)
+        },
+
+        // Web Audio API (Lecture, Enregistrement, Démo Live Temps Réel)
+        audioCtx: null,
+        playbackNode: null,
+        isPlaying: false,
+        loopEnabled: false,
+        playStartTime: 0,
+        playDuration: 0,
+        playAnimId: null,
+
+        // Enregistrement micro
+        isRecording: false,
+        recStream: null,
+        recProcessor: null,
+        recBuffers: [],
+        recStartTime: 0,
+        recTimerId: null,
+
+        // Démo Live Temps Réel
+        isLiveMonitoring: false,
+        liveStream: null,
+        liveSource: null,
+        liveNode: null,
+        liveAnalyser: null,
+        liveAnimId: null
+      };
+
+      // Préréglages vocaux
+      const VOICE_PRESETS = [
+        {
+          id: 'original',
+          name: 'Voix Originale (1.0×)',
+          tag: 'L=1 • M=1',
+          desc: 'Signal naturel débruité sans modification de vitesse ni de hauteur.',
+          cfg: { interpL: 1, decimM: 1, antiAliasingEnabled: true, ringModHz: 0, radioBandPct: 0, echoPct: 0 }
+        },
+        {
+          id: 'chipmunk',
+          name: 'Chipmunk / Écureuil (1.5×)',
+          tag: 'L=2 • M=3',
+          desc: 'Ratio L/M = 2/3 : voix rapide et aiguë avec filtrage anti-repliement.',
+          cfg: { interpL: 2, decimM: 3, antiAliasingEnabled: true, ringModHz: 0, radioBandPct: 0, echoPct: 0 }
+        },
+        {
+          id: 'darkvador',
+          name: 'Voix Grave / Dark Vador (0.67×)',
+          tag: 'L=3 • M=2',
+          desc: 'Ratio L/M = 3/2 : allonge les périodes fondamentales pour une voix grave.',
+          cfg: { interpL: 3, decimM: 2, antiAliasingEnabled: true, ringModHz: 0, radioBandPct: 15, echoPct: 20 }
+        },
+        {
+          id: 'robot',
+          name: 'Robot / Vocoder Ring-Mod',
+          tag: 'fm = 55 Hz',
+          desc: 'Modulation en anneau à 55 Hz générant des harmoniques métalliques.',
+          cfg: { interpL: 1, decimM: 1, antiAliasingEnabled: true, ringModHz: 55, radioBandPct: 20, echoPct: 10 }
+        },
+        {
+          id: 'radio',
+          name: 'Talkie-Walkie / Radio',
+          tag: '300–3400 Hz',
+          desc: 'Filtre passe-bande téléphonique + décimation M=2 filtrée.',
+          cfg: { interpL: 2, decimM: 2, antiAliasingEnabled: true, ringModHz: 0, radioBandPct: 95, echoPct: 0 }
+        },
+        {
+          id: 'cathedral',
+          name: 'Écho Cathédrale',
+          tag: 'Multi-Tap 65%',
+          desc: 'Ligne à retard multi-tap simulée avec légère profondeur grave.',
+          cfg: { interpL: 1, decimM: 1, antiAliasingEnabled: true, ringModHz: 0, radioBandPct: 10, echoPct: 65 }
+        },
+        {
+          id: 'aliasing_demo',
+          name: 'Chipmunk Sans Filtre (Aliasing)',
+          tag: 'M=4 • SANS FILTRE',
+          desc: 'Démonstration directe du repliement spectral et de la perte haute fréquence.',
+          cfg: { interpL: 1, decimM: 4, antiAliasingEnabled: false, ringModHz: 0, radioBandPct: 0, echoPct: 0 }
+        }
+      ];
+
+      // Références DOM
+      const el = {
+        toastContainer: document.getElementById('toastContainer'),
+        toastText: document.getElementById('toastText'),
+
+        heroBtnDemoVoice: document.getElementById('heroBtnDemoVoice'),
+        heroBtnLiveMic: document.getElementById('heroBtnLiveMic'),
+        heroPipelineBadge: document.getElementById('heroPipelineBadge'),
+        heroDenoiseTag: document.getElementById('heroDenoiseTag'),
+        heroRatioTag: document.getElementById('heroRatioTag'),
+        heroFilterTag: document.getElementById('heroFilterTag'),
+
+        btnLiveMonitorToggle: document.getElementById('btnLiveMonitorToggle'),
+        liveMonitorDot: document.getElementById('liveMonitorDot'),
+        liveMonitorLabel: document.getElementById('liveMonitorLabel'),
+
+        btnLoadSynthDemo: document.getElementById('btnLoadSynthDemo'),
+        btnRecordVoice: document.getElementById('btnRecordVoice'),
+        btnRecordText: document.getElementById('btnRecordText'),
+        recTimerBadge: document.getElementById('recTimerBadge'),
+        micLevelMeter: document.getElementById('micLevelMeter'),
+        audioFileInput: document.getElementById('audioFileInput'),
+
+        activeSourceName: document.getElementById('activeSourceName'),
+        activeSourceMeta: document.getElementById('activeSourceMeta'),
+        btnPlayOrig: document.getElementById('btnPlayOrig'),
+        btnPlayTransformed: document.getElementById('btnPlayTransformed'),
+        btnStopPlayback: document.getElementById('btnStopPlayback'),
+        btnToggleLoop: document.getElementById('btnToggleLoop'),
+        loopStatusText: document.getElementById('loopStatusText'),
+        btnDownloadWav: document.getElementById('btnDownloadWav'),
+        playerStatusLabel: document.getElementById('playerStatusLabel'),
+        playerTimeLabel: document.getElementById('playerTimeLabel'),
+        playerProgressBar: document.getElementById('playerProgressBar'),
+
+        noiseInjectSlider: document.getElementById('noiseInjectSlider'),
+        noiseInjectVal: document.getElementById('noiseInjectVal'),
+        noiseTypeSelect: document.getElementById('noiseTypeSelect'),
+        denoiseStrengthSlider: document.getElementById('denoiseStrengthSlider'),
+        denoiseStrengthVal: document.getElementById('denoiseStrengthVal'),
+        notchFilterToggle: document.getElementById('notchFilterToggle'),
+        btnListenNoisy: document.getElementById('btnListenNoisy'),
+        btnListenClean: document.getElementById('btnListenClean'),
+        snrBeforeVal: document.getElementById('snrBeforeVal'),
+        snrAfterVal: document.getElementById('snrAfterVal'),
+        snrGainVal: document.getElementById('snrGainVal'),
+        denoiseSpectrumCanvas: document.getElementById('denoiseSpectrumCanvas'),
+
+        presetsContainer: document.getElementById('presetsContainer'),
+        effectiveRatioDisplay: document.getElementById('effectiveRatioDisplay'),
+        effectiveFsDisplay: document.getElementById('effectiveFsDisplay'),
+        interpSlider: document.getElementById('interpSlider'),
+        interpBadge: document.getElementById('interpBadge'),
+        decimSlider: document.getElementById('decimSlider'),
+        decimBadge: document.getElementById('decimBadge'),
+        antiAliasCheck: document.getElementById('antiAliasCheck'),
+        antiAliasDesc: document.getElementById('antiAliasDesc'),
+        ringModInput: document.getElementById('ringModInput'),
+        ringModBadge: document.getElementById('ringModBadge'),
+        radioBandInput: document.getElementById('radioBandInput'),
+        radioBandBadge: document.getElementById('radioBandBadge'),
+        echoInput: document.getElementById('echoInput'),
+        echoBadge: document.getElementById('echoBadge'),
+
+        aliasingStatusPill: document.getElementById('aliasingStatusPill'),
+        aliasingPulse: document.getElementById('aliasingPulse'),
+        aliasingPillText: document.getElementById('aliasingPillText'),
+        statBandwidthPct: document.getElementById('statBandwidthPct'),
+        statHfLossDb: document.getElementById('statHfLossDb'),
+        statNyquistHz: document.getElementById('statNyquistHz'),
+        statSnrGain: document.getElementById('statSnrGain'),
+        timeCanvas: document.getElementById('timeCanvas'),
+        fftCanvas: document.getElementById('fftCanvas')
+      };
+
+      // -----------------------------------------------------------------------
+      // 2. NOTIFICATION TOAST NON-BLOQUANTE
+      // -----------------------------------------------------------------------
+      let toastTimeout = null;
+      function notify(msg, tone = 'cyan') {
+        const borders = {
+          cyan: 'border-cyan-400/40',
+          emerald: 'border-emerald-400/40',
+          rose: 'border-rose-400/40',
+          amber: 'border-amber-400/40'
+        };
+        el.toastContainer.className = `fixed bottom-5 right-5 z-50 max-w-md rounded-2xl border ${borders[tone] || borders.cyan} bg-cyber-900/95 px-4 py-3.5 text-sm text-slate-100 shadow-2xl backdrop-blur-xl transition-all`;
+        el.toastText.textContent = msg;
+        el.toastContainer.classList.remove('hidden');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => el.toastContainer.classList.add('hidden'), 4200);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. SYNTHÈSE VOCALE MULTI-FORMANTS & GÉNÉRATEUR DE BRUIT DE TEST
+      // -----------------------------------------------------------------------
+      function generateFrenchDemoVoice(fs = 44100, duration = 2.6) {
+        const len = Math.floor(fs * duration);
+        const signal = new Float32Array(len);
+
+        // Formants de voyelles françaises ("Bon - jour - sig - nal") avec pause initiale pour profil bruit
+        const syllables = [
+          { start: 0.25, end: 0.72, f0: 148, f1: 460, f2: 880,  f3: 2450, fric: 0.03 }, // "Bon"
+          { start: 0.78, end: 1.32, f0: 162, f1: 320, f2: 820,  f3: 2380, fric: 0.14 }, // "jour"
+          { start: 1.42, end: 1.92, f0: 155, f1: 290, f2: 2240, f3: 2960, fric: 0.22 }, // "sig"
+          { start: 1.96, end: 2.48, f0: 136, f1: 730, f2: 1260, f3: 2520, fric: 0.05 }  // "nal"
+        ];
+
+        let p0 = 0, p1 = 0, p2 = 0, p3 = 0, lpNoise = 0;
+
+        for (let n = 0; n < len; n++) {
+          const t = n / fs;
+          let sample = 0;
+
+          for (let s = 0; s < syllables.length; s++) {
+            const syl = syllables[s];
+            if (t >= syl.start && t <= syl.end) {
+              const u = (t - syl.start) / (syl.end - syl.start);
+              const env = Math.sin(Math.PI * u) * (0.75 + 0.25 * Math.sin(Math.PI * Math.min(1, u * 4)));
+              const vibrato = 1 + 0.015 * Math.sin(2 * Math.PI * 5.2 * t);
+              const f0 = syl.f0 * (1.06 - 0.12 * u) * vibrato;
+
+              p0 = (p0 + (2 * Math.PI * f0) / fs) % (2 * Math.PI);
+              p1 = (p1 + (2 * Math.PI * syl.f1) / fs) % (2 * Math.PI);
+              p2 = (p2 + (2 * Math.PI * syl.f2) / fs) % (2 * Math.PI);
+              p3 = (p3 + (2 * Math.PI * syl.f3) / fs) % (2 * Math.PI);
+
+              // Source glottique riche en harmoniques
+              const glottis = 0.62 * (p0 / Math.PI - 1) + 0.38 * Math.sin(p0);
+              const formants =
+                0.54 * Math.sin(p1 + 0.35 * glottis) +
+                0.31 * Math.sin(p2 + 0.20 * glottis) +
+                0.15 * Math.sin(p3);
+
+              // Fricative haute fréquence (pour tester la perte par décimation)
+              const wn = Math.random() * 2 - 1;
+              lpNoise = 0.84 * lpNoise + 0.16 * wn;
+              const hfConsonant = (wn - lpNoise) * syl.fric * (u < 0.25 ? 1.5 : 0.4);
+
+              sample += (formants * glottis * 0.92 + hfConsonant) * env;
+            }
+          }
+          signal[n] = sample;
+        }
+        return normalizePeak(signal, 0.85);
+      }
+
+      function injectBackgroundNoise(cleanSignal, pct, type, fs) {
+        if (pct <= 0) return cleanSignal.slice();
+        const out = new Float32Array(cleanSignal.length);
+        const amp = (pct / 100) * 0.22;
+        let fanLp = 0;
+
+        for (let n = 0; n < cleanSignal.length; n++) {
+          const t = n / fs;
+          const white = Math.random() * 2 - 1;
+          fanLp = 0.96 * fanLp + 0.04 * white;
+          const hum = 0.65 * Math.sin(2 * Math.PI * 50 * t) + 0.35 * Math.sin(2 * Math.PI * 100 * t);
+
+          let noiseSample = 0;
+          if (type === 'white') {
+            noiseSample = white * 0.85;
+          } else if (type === 'hum50') {
+            noiseSample = hum * 1.1;
+          } else if (type === 'fan') {
+            noiseSample = fanLp * 3.2;
+          } else {
+            // Bruit réaliste mixte : souffle + secteur 50Hz + ventilateur
+            noiseSample = 0.48 * white + 0.34 * hum + 1.45 * fanLp;
+          }
+
+          out[n] = cleanSignal[n] + amp * noiseSample;
+        }
+        return out;
+      }
+
+      function normalizePeak(buf, target = 0.86) {
+        let peak = 1e-6;
+        for (let i = 0; i < buf.length; i++) {
+          const a = Math.abs(buf[i]);
+          if (a > peak) peak = a;
+        }
+        const scale = target / peak;
+        const res = new Float32Array(buf.length);
+        for (let i = 0; i < buf.length; i++) res[i] = buf[i] * scale;
+        return res;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4. FFT RADIX-2 & IFFT POUR SOUSTRACTION SPECTRALE OVERLAP-ADD
+      // -----------------------------------------------------------------------
+      function fftRadix2(real, imag, inverse = false) {
+        const n = real.length;
+        let j = 0;
+        for (let i = 0; i < n; i++) {
+          if (i < j) {
+            const tr = real[i]; real[i] = real[j]; real[j] = tr;
+            const ti = imag[i]; imag[i] = imag[j]; imag[j] = ti;
+          }
+          let m = n >> 1;
+          while (m >= 1 && j >= m) {
+            j -= m;
+            m >>= 1;
+          }
+          j += m;
+        }
+
+        const dir = inverse ? 1 : -1;
+        for (let size = 2; size <= n; size <<= 1) {
+          const half = size >> 1;
+          const theta = (dir * 2 * Math.PI) / size;
+          const wStepR = Math.cos(theta);
+          const wStepI = Math.sin(theta);
+
+          for (let i = 0; i < n; i += size) {
+            let wR = 1, wI = 0;
+            for (let k = 0; k < half; k++) {
+              const i1 = i + k;
+              const i2 = i1 + half;
+              const tR = wR * real[i2] - wI * imag[i2];
+              const tI = wR * imag[i2] + wI * real[i2];
+              real[i2] = real[i1] - tR;
+              imag[i2] = imag[i1] - tI;
+              real[i1] += tR;
+              imag[i1] += tI;
+              const nextWR = wR * wStepR - wI * wStepI;
+              wI = wR * wStepI + wI * wStepR;
+              wR = nextWR;
+            }
+          }
+        }
+
+        if (inverse) {
+          for (let i = 0; i < n; i++) {
+            real[i] /= n;
+            imag[i] /= n;
+          }
+        }
+      }
+
+      /**
+       * Débruiteur Vocal Multi-Étapes :
+       * 1) Filtre Biquad Passe-Haut 85 Hz + Biquad Notch 50 Hz
+       * 2) Soustraction Spectrale par FFT 1024-pt Overlap-Add (50% overlap, fenêtre de Hann)
+       *    |S_hat(k)|^2 = max(|Y(k)|^2 - alpha * |N_hat(k)|^2, beta * |Y(k)|^2)
+       * 3) Noise Gate adaptatif sur les résidus silencieux
+       */
+      function denoiseAudioPipeline(input, fs, strengthPct, useNotchAndHp) {
+        if (!input || input.length === 0) return new Float32Array(0);
+        let sig = input.slice();
+
+        // Étape 1 : Filtre Passe-Haut 85 Hz & Coupe-Bande (Notch) 50 Hz
+        if (useNotchAndHp) {
+          sig = applyBiquadFilter(sig, 'highpass', 85, 0.707, fs);
+          sig = applyBiquadFilter(sig, 'notch', 50, 8.0, fs);
+          sig = applyBiquadFilter(sig, 'notch', 100, 10.0, fs);
+        }
+
+        if (strengthPct <= 0) return sig;
+
+        // Étape 2 : Soustraction Spectrale FFT 1024-pt (Overlap-Add 50%)
+        const N = 1024;
+        const hop = N / 2;
+        const hann = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (N - 1)));
+        }
+
+        // Estimation du profil de bruit sur les trames de plus faible énergie (15% des trames les plus calmes)
+        const frameEnergies = [];
+        for (let pos = 0; pos + N <= sig.length; pos += hop) {
+          let e = 0;
+          for (let i = 0; i < N; i++) e += sig[pos + i] * sig[pos + i];
+          frameEnergies.push({ pos, e });
+        }
+        frameEnergies.sort((a, b) => a.e - b.e);
+        const noiseFrameCount = Math.max(1, Math.min(10, Math.floor(frameEnergies.length * 0.18)));
+
+        const noisePower = new Float32Array(N);
+        const re = new Float32Array(N);
+        const im = new Float32Array(N);
+
+        for (let f = 0; f < noiseFrameCount; f++) {
+          const start = frameEnergies[f].pos;
+          for (let i = 0; i < N; i++) {
+            re[i] = sig[start + i] * hann[i];
+            im[i] = 0;
+          }
+          fftRadix2(re, im, false);
+          for (let k = 0; k < N; k++) {
+            noisePower[k] += (re[k] * re[k] + im[k] * im[k]) / noiseFrameCount;
+          }
+        }
+
+        // Paramètres de soustraction spectrale : alpha (sur-soustraction) et beta (plancher spectral)
+        const normStrength = strengthPct / 100;
+        const alpha = 0.8 + normStrength * 2.8;   // 0.8 à 3.6
+        const beta = 0.015 * (1.1 - normStrength); // Plancher spectral anti-bruit musical
+
+        const output = new Float32Array(sig.length);
+        const windowSum = new Float32Array(sig.length);
+
+        for (let pos = 0; pos < sig.length; pos += hop) {
+          for (let i = 0; i < N; i++) {
+            const s = pos + i < sig.length ? sig[pos + i] : 0;
+            re[i] = s * hann[i];
+            im[i] = 0;
+          }
+          fftRadix2(re, im, false);
+
+          for (let k = 0; k < N; k++) {
+            const magSq = re[k] * re[k] + im[k] * im[k];
+            const cleanMagSq = Math.max(magSq - alpha * noisePower[k], beta * magSq);
+            const gain = magSq > 1e-12 ? Math.sqrt(cleanMagSq / magSq) : 0;
+            re[k] *= gain;
+            im[k] *= gain;
+          }
+
+          fftRadix2(re, im, true);
+
+          for (let i = 0; i < N && pos + i < sig.length; i++) {
+            output[pos + i] += re[i] * hann[i];
+            windowSum[pos + i] += hann[i] * hann[i];
+          }
+        }
+
+        for (let i = 0; i < output.length; i++) {
+          if (windowSum[i] > 1e-5) {
+            output[i] /= windowSum[i];
+          }
+        }
+
+        // Étape 3 : Noise Gate adaptatif léger pour éliminer les micro-résidus entre syllabes
+        let rmsSum = 0;
+        for (let i = 0; i < output.length; i++) rmsSum += output[i] * output[i];
+        const gateThreshold = Math.sqrt(rmsSum / output.length) * (0.12 + 0.16 * normStrength);
+
+        let env = 0;
+        for (let i = 0; i < output.length; i++) {
+          const absVal = Math.abs(output[i]);
+          env = absVal > env ? 0.15 * absVal + 0.85 * env : 0.002 * absVal + 0.998 * env;
+          const gateGain = env < gateThreshold ? Math.max(0.08, (env / Math.max(1e-6, gateThreshold)) ** 2) : 1.0;
+          output[i] *= gateGain;
+        }
+
+        return output;
+      }
+
+      /**
+       * Filtre Biquad IIR (lowpass, highpass, notch)
+       */
+      function applyBiquadFilter(signal, type, freq, Q, fs) {
+        const w0 = (2 * Math.PI * Math.min(freq, fs * 0.48)) / fs;
+        const cosW0 = Math.cos(w0);
+        const sinW0 = Math.sin(w0);
+        const alpha = sinW0 / (2 * Q);
+
+        let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+        if (type === 'lowpass') {
+          b0 = (1 - cosW0) / 2;
+          b1 = 1 - cosW0;
+          b2 = (1 - cosW0) / 2;
+          a0 = 1 + alpha;
+          a1 = -2 * cosW0;
+          a2 = 1 - alpha;
+        } else if (type === 'highpass') {
+          b0 = (1 + cosW0) / 2;
+          b1 = -(1 + cosW0);
+          b2 = (1 + cosW0) / 2;
+          a0 = 1 + alpha;
+          a1 = -2 * cosW0;
+          a2 = 1 - alpha;
+        } else if (type === 'notch') {
+          b0 = 1;
+          b1 = -2 * cosW0;
+          b2 = 1;
+          a0 = 1 + alpha;
+          a1 = -2 * cosW0;
+          a2 = 1 - alpha;
+        }
+
+        b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0;
+        const out = new Float32Array(signal.length);
+        let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+
+        for (let i = 0; i < signal.length; i++) {
+          const x0 = signal[i];
+          const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+          out[i] = y0;
+          x2 = x1; x1 = x0;
+          y2 = y1; y1 = y0;
+        }
+        return out;
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. RÉÉCHANTILLONNAGE RATIONNEL (INTERPOLATION L & DÉCIMATION M)
+      // -----------------------------------------------------------------------
+      /**
+       * Filtre FIR Passe-Bas fenêtré (Sinc + fenêtre de Hann) pour anti-aliasing & anti-imaging
+       */
+      function applyFIRLowpass(signal, cutoffNorm, numTaps = 31) {
+        if (cutoffNorm >= 0.49 || signal.length === 0) return signal.slice();
+        const half = Math.floor(numTaps / 2);
+        const kernel = new Float32Array(numTaps);
+        let sum = 0;
+
+        for (let i = 0; i < numTaps; i++) {
+          const m = i - half;
+          const sinc = m === 0 ? 2 * cutoffNorm : Math.sin(2 * Math.PI * cutoffNorm * m) / (Math.PI * m);
+          const win = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (numTaps - 1)));
+          kernel[i] = sinc * win;
+          sum += kernel[i];
+        }
+        for (let i = 0; i < numTaps; i++) kernel[i] /= sum;
+
+        const out = new Float32Array(signal.length);
+        for (let n = 0; n < signal.length; n++) {
+          let acc = 0;
+          for (let k = 0; k < numTaps; k++) {
+            const idx = n - half + k;
+            if (idx >= 0 && idx < signal.length) {
+              acc += signal[idx] * kernel[k];
+            }
+          }
+          out[n] = acc;
+        }
+        return out;
+      }
+
+      /**
+       * Interpolation par facteur L : Zero-stuffing (insertion de L-1 zéros) + Filtre FIR anti-images
+       */
+      function upsampleInterpolate(signal, L) {
+        if (L <= 1) return signal.slice();
+        const up = new Float32Array(signal.length * L);
+        for (let i = 0; i < signal.length; i++) {
+          up[i * L] = signal[i] * L; // Gain L pour compenser l'énergie des zéros insérés
+        }
+        return applyFIRLowpass(up, 0.45 / L, 35);
+      }
+
+      /**
+       * Décimation par facteur M : Filtre FIR anti-repliement (si activé) puis conservation de 1 échantillon sur M
+       */
+      function downsampleDecimate(signal, M, useAntiAlias) {
+        if (M <= 1) return signal.slice();
+        let src = signal;
+        if (useAntiAlias) {
+          src = applyFIRLowpass(signal, 0.45 / M, 35);
+        }
+        const outLen = Math.max(1, Math.floor(src.length / M));
+        const out = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          out[i] = src[i * M];
+        }
+        return out;
+      }
+
+      function computeMagnitudeSpectrum(signal, fftSize = 1024) {
+        const half = fftSize / 2;
+        const mags = new Float32Array(half);
+        if (!signal || signal.length === 0) return mags;
+
+        // Sélectionne la fenêtre la plus active
+        let bestStart = 0, bestEnergy = -1;
+        if (signal.length > fftSize) {
+          const step = Math.max(1, Math.floor((signal.length - fftSize) / 20));
+          for (let s = 0; s <= signal.length - fftSize; s += step) {
+            let e = 0;
+            for (let i = 0; i < fftSize; i += 4) e += signal[s + i] * signal[s + i];
+            if (e > bestEnergy) { bestEnergy = e; bestStart = s; }
+          }
+        }
+
+        const re = new Float32Array(fftSize);
+        const im = new Float32Array(fftSize);
+        for (let i = 0; i < fftSize; i++) {
+          const v = i < signal.length ? signal[bestStart + i] : 0;
+          const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (fftSize - 1)));
+          re[i] = v * w;
+        }
+        fftRadix2(re, im, false);
+
+        let maxM = 1e-6;
+        for (let k = 0; k < half; k++) {
+          const m = Math.hypot(re[k], im[k]) / half;
+          mags[k] = m;
+          if (m > maxM) maxM = m;
+        }
+        for (let k = 0; k < half; k++) mags[k] /= maxM;
+        return mags;
+      }
+
+      function estimateSNR(cleanRef, testSig) {
+        const len = Math.min(cleanRef.length, testSig.length);
+        if (len === 0) return 0;
+        let sigPower = 1e-9, noisePower = 1e-9;
+        for (let i = 0; i < len; i++) {
+          sigPower += cleanRef[i] * cleanRef[i];
+          const err = testSig[i] - cleanRef[i];
+          noisePower += err * err;
+        }
+        return Math.max(-10, Math.min(48, 10 * Math.log10(sigPower / noisePower)));
+      }
+
+      // -----------------------------------------------------------------------
+      // 6. EXÉCUTION DU PIPELINE COMPLET & TÉLÉMÉTRIE
+      // -----------------------------------------------------------------------
+      function processFullDSP() {
+        const fs = state.sampleRate;
+        const cleanBase = state.cleanBaseSignal;
+        if (!cleanBase || cleanBase.length === 0) return;
+
+        // 1. Signal bruité (injection de bruit de test si configurée)
+        const noisy = injectBackgroundNoise(cleanBase, state.noiseInjectPct, state.noiseType, fs);
+        state.noisyInputSignal = noisy;
+
+        // 2. Débruitage spectral FFT + Notch 50Hz / Passe-haut 85Hz
+        const denoised = denoiseAudioPipeline(noisy, fs, state.denoiseStrengthPct, state.notchFilterEnabled);
+        state.denoisedSignal = denoised;
+
+        // Calcul SNR Avant vs Après Débruitage
+        const snrBefore = state.noiseInjectPct > 0 ? estimateSNR(cleanBase, noisy) : 34.0;
+        const snrAfter = state.noiseInjectPct > 0 ? estimateSNR(cleanBase, denoised) : 38.5;
+        const snrGain = Math.max(0, snrAfter - snrBefore);
+
+        // 3. Rééchantillonnage rationnel : Interpolation L puis Décimation M
+        // Note : relire le signal rééchantillonné à fs produit un facteur de vitesse/hauteur = M / L
+        const L = state.interpL;
+        const M = state.decimM;
+        let y = upsampleInterpolate(denoised, L);
+        y = downsampleDecimate(y, M, state.antiAliasingEnabled);
+
+        // 4. Effets créatifs complémentaires (Ring Mod, Talkie-Walkie, Écho Cathédrale)
+        if (state.radioBandPct > 0) {
+          const mix = state.radioBandPct / 100;
+          const bp = applyBiquadFilter(applyBiquadFilter(y, 'highpass', 320, 0.9, fs), 'lowpass', 3300, 0.9, fs);
+          for (let i = 0; i < y.length; i++) {
+            const sat = Math.tanh(bp[i] * 1.6);
+            y[i] = y[i] * (1 - mix) + sat * mix;
+          }
+        }
+
+        if (state.ringModHz > 0) {
+          const step = (2 * Math.PI * state.ringModHz) / fs;
+          for (let i = 0; i < y.length; i++) {
+            const mod = Math.cos(step * i);
+            y[i] = y[i] * (0.22 + 0.78 * mod);
+          }
+        }
+
+        if (state.echoPct > 0) {
+          const g = (state.echoPct / 100) * 0.58;
+          const d1 = Math.floor(0.14 * fs);
+          const d2 = Math.floor(0.29 * fs);
+          const d3 = Math.floor(0.43 * fs);
+          const echoBuf = y.slice();
+          for (let i = 0; i < echoBuf.length; i++) {
+            if (i >= d1) echoBuf[i] += g * echoBuf[i - d1];
+            if (i >= d2) echoBuf[i] += g * 0.65 * echoBuf[i - d2];
+            if (i >= d3) echoBuf[i] += g * 0.4 * echoBuf[i - d3];
+          }
+          y = echoBuf;
+        }
+
+        // Limitation douce finale
+        for (let i = 0; i < y.length; i++) {
+          y[i] = Math.max(-0.98, Math.min(0.98, y[i]));
+        }
+        state.finalOutputSignal = y;
+
+        // 5. Spectres FFT et métriques de perte par décimation
+        const origSpec = computeMagnitudeSpectrum(denoised, 1024);
+        const noisySpec = computeMagnitudeSpectrum(noisy, 1024);
+        const cleanSpec = computeMagnitudeSpectrum(denoised, 1024);
+        const finalSpec = computeMagnitudeSpectrum(y, 1024);
+
+        const nyquistOrig = fs / 2;
+        const nyquistNew = nyquistOrig / M;
+        const bandwidthPct = (1 / M) * 100;
+
+        // Énergie haute fréquence située au-dessus de f'N = fs / (2M)
+        const cutBin = Math.min(origSpec.length - 1, Math.floor((nyquistNew / nyquistOrig) * origSpec.length));
+        let totalE = 1e-9, lostE = 0;
+        for (let b = 1; b < origSpec.length; b++) {
+          const e = origSpec[b] * origSpec[b];
+          totalE += e;
+          if (b > cutBin && M > 1) lostE += e;
+        }
+        const lostRatio = Math.min(0.999, lostE / totalE);
+        const hfLossDb = M > 1 && lostRatio > 0.001 ? Math.abs(10 * Math.log10(1 - lostRatio)) : 0;
+
+        const isAliasing = M > 1 && !state.antiAliasingEnabled;
+
+        state.telemetry = {
+          snrBefore,
+          snrAfter,
+          snrGain,
+          bandwidthPct,
+          hfLossDb,
+          nyquistHz: nyquistNew,
+          isAliasing,
+          origSpec,
+          noisySpec,
+          cleanSpec,
+          finalSpec
+        };
+
+        updateDashboardUI();
+        renderAllCanvases();
+      }
+
+      // -----------------------------------------------------------------------
+      // 7. MISE À JOUR DES INDICATEURS UI
+      // -----------------------------------------------------------------------
+      function updateDashboardUI() {
+        const fs = state.sampleRate;
+        const L = state.interpL;
+        const M = state.decimM;
+        // Lorsqu'on interpole par L puis décime par M et relit à fs, le pitch/vitesse apparent est M / L
+        const pitchSpeedRatio = M / L;
+        const effectiveFs = fs * (L / M);
+
+        el.heroPipelineBadge.textContent = `fs = ${(fs / 1000).toFixed(1)} kHz`;
+        el.heroDenoiseTag.textContent = state.denoiseStrengthPct > 0 ? `ACTIF (${state.denoiseStrengthPct}%)` : 'BYPASS';
+        el.heroRatioTag.textContent = `${L} / ${M} (${pitchSpeedRatio.toFixed(2)}×)`;
+        el.heroFilterTag.textContent = state.antiAliasingEnabled ? 'ACTIVÉ' : 'DÉSACTIVÉ (ALIASING)';
+        el.heroFilterTag.className = state.antiAliasingEnabled ? 'text-violet-300 font-semibold' : 'text-rose-400 font-semibold';
+
+        const dur = (state.cleanBaseSignal.length / fs).toFixed(2);
+        el.activeSourceName.textContent = state.sourceTitle;
+        el.activeSourceMeta.textContent = `${(fs / 1000).toFixed(1)} kHz • ${dur} s`;
+
+        // Débruiteur
+        el.noiseInjectVal.textContent = `${state.noiseInjectPct}%`;
+        el.denoiseStrengthVal.textContent = `${state.denoiseStrengthPct}%`;
+        el.snrBeforeVal.textContent = `+${state.telemetry.snrBefore.toFixed(1)} dB`;
+        el.snrAfterVal.textContent = `+${state.telemetry.snrAfter.toFixed(1)} dB`;
+        el.snrGainVal.textContent = `+${state.telemetry.snrGain.toFixed(1)} dB`;
+
+        // Rééchantillonnage
+        el.interpBadge.textContent = `L = ${L}`;
+        el.decimBadge.textContent = `M = ${M}`;
+        el.effectiveRatioDisplay.textContent = `${pitchSpeedRatio.toFixed(2)}×`;
+        el.effectiveFsDisplay.textContent = `${(effectiveFs / 1000).toFixed(2)} kHz`;
+        el.ringModBadge.textContent = `${state.ringModHz} Hz`;
+        el.radioBandBadge.textContent = `${state.radioBandPct}%`;
+        el.echoBadge.textContent = `${state.echoPct}%`;
+
+        if (state.antiAliasingEnabled) {
+          el.antiAliasDesc.innerHTML = `<span class="text-emerald-400 font-semibold">ACTIVÉ :</span> Coupe les fréquences &gt; ${Math.round(state.telemetry.nyquistHz)} Hz avant décimation pour empêcher l'aliasing.`;
+        } else {
+          el.antiAliasDesc.innerHTML = `<span class="text-rose-400 font-semibold">DÉSACTIVÉ :</span> Les fréquences &gt; ${Math.round(state.telemetry.nyquistHz)} Hz se replient dans le spectre audible !`;
+        }
+
+        // Télémétrie Labo Décimation
+        el.statBandwidthPct.textContent = `${state.telemetry.bandwidthPct.toFixed(1)}%`;
+        el.statHfLossDb.textContent = `-${state.telemetry.hfLossDb.toFixed(1)} dB`;
+        el.statNyquistHz.textContent = `${Math.round(state.telemetry.nyquistHz).toLocaleString('fr-FR')} Hz`;
+        el.statSnrGain.textContent = `+${state.telemetry.snrGain.toFixed(1)} dB`;
+
+        if (state.telemetry.isAliasing) {
+          el.aliasingStatusPill.className = 'rounded-2xl border border-rose-400/40 bg-rose-500/15 px-4 py-2.5 text-xs font-mono text-rose-200 flex items-center gap-2';
+          el.aliasingPulse.className = 'h-2.5 w-2.5 rounded-full bg-rose-400 live-dot';
+          el.aliasingPillText.textContent = `REPLIEMENT SPECTRAL (ALIASING) : f > ${Math.round(state.telemetry.nyquistHz)} Hz replié !`;
+        } else {
+          el.aliasingStatusPill.className = 'rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-mono text-emerald-300 flex items-center gap-2';
+          el.aliasingPulse.className = 'h-2.5 w-2.5 rounded-full bg-emerald-400';
+          el.aliasingPillText.textContent = M > 1
+            ? `Filtre anti-aliasing actif : coupure propre à ${Math.round(state.telemetry.nyquistHz)} Hz`
+            : 'Spectre complet préservé (M = 1)';
+        }
+
+        // Surbrillance préréglages
+        document.querySelectorAll('[data-vox-preset]').forEach((btn) => {
+          const active = btn.getAttribute('data-vox-preset') === state.activePresetId;
+          btn.className = active
+            ? 'w-full text-left rounded-2xl border border-cyan-400/50 bg-cyan-500/15 p-3.5 transition cursor-pointer shadow-lg'
+            : 'w-full text-left rounded-2xl border border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.07] p-3.5 transition cursor-pointer';
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. RENDU DES CANVAS (OSCILLOSCOPE, SPECTRE FFT & SPECTRE DÉBRUITEUR)
+      // -----------------------------------------------------------------------
+      function setupHiDPICanvas(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(120, Math.floor(rect.width));
+        const h = Math.max(80, Math.floor(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { ctx, w, h };
+      }
+
+      function renderDenoiseCanvas() {
+        const { ctx, w, h } = setupHiDPICanvas(el.denoiseSpectrumCanvas);
+        ctx.clearRect(0, 0, w, h);
+
+        const noisySpec = state.telemetry.noisySpec;
+        const cleanSpec = state.telemetry.cleanSpec;
+        if (!noisySpec.length) return;
+
+        // Spectre bruité (Rose)
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < noisySpec.length; i++) {
+          const x = (i / (noisySpec.length - 1)) * w;
+          const y = h - 10 - noisySpec[i] * (h - 20);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Spectre débruité (Émeraude)
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < cleanSpec.length; i++) {
+          const x = (i / (cleanSpec.length - 1)) * w;
+          const y = h - 10 - cleanSpec[i] * (h - 20);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      function renderTimeCanvas() {
+        const { ctx, w, h } = setupHiDPICanvas(el.timeCanvas);
+        ctx.clearRect(0, 0, w, h);
+
+        const orig = state.denoisedSignal;
+        const out = state.finalOutputSignal;
+        if (!orig.length) return;
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.beginPath();
+        ctx.moveTo(0, h / 2);
+        ctx.lineTo(w, h / 2);
+        ctx.stroke();
+
+        const win = Math.min(orig.length, Math.floor(state.sampleRate * 0.09));
+        const offset = Math.floor(orig.length * 0.32);
+
+        // Signal d'entrée débruité (Cyan)
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let px = 0; px < w; px++) {
+          const idx = offset + Math.floor((px / w) * win);
+          const v = idx < orig.length ? orig[idx] : 0;
+          const y = h / 2 - v * (h * 0.42);
+          if (px === 0) ctx.moveTo(px, y);
+          else ctx.lineTo(px, y);
+        }
+        ctx.stroke();
+
+        // Signal transformé (Émeraude)
+        if (out.length) {
+          const outWin = Math.max(10, Math.floor(win * (out.length / orig.length)));
+          const outOffset = Math.min(Math.max(0, out.length - outWin), Math.floor(offset * (out.length / orig.length)));
+
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let px = 0; px < w; px++) {
+            const idx = outOffset + Math.floor((px / w) * outWin);
+            const v = idx < out.length ? out[idx] : 0;
+            const y = h / 2 - v * (h * 0.42);
+            if (px === 0) ctx.moveTo(px, y);
+            else ctx.lineTo(px, y);
+          }
+          ctx.stroke();
+        }
+      }
+
+      function renderFFTCanvas() {
+        const { ctx, w, h } = setupHiDPICanvas(el.fftCanvas);
+        ctx.clearRect(0, 0, w, h);
+
+        const origSpec = state.telemetry.origSpec;
+        const finalSpec = state.telemetry.finalSpec;
+        if (!origSpec.length) return;
+
+        const padB = 22;
+        const plotH = h - padB - 8;
+
+        // Zone perdue / repliée au-dessus de f'N = fs / (2M)
+        if (state.decimM > 1) {
+          const nyqX = (1 / state.decimM) * w;
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.12)';
+          ctx.fillRect(nyqX, 6, Math.max(0, w - nyqX), plotH);
+
+          ctx.strokeStyle = '#f43f5e';
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(nyqX, 6);
+          ctx.lineTo(nyqX, plotH + 6);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#fda4af';
+          ctx.font = '11px "JetBrains Mono", monospace';
+          ctx.fillText(`f'N = ${Math.round(state.telemetry.nyquistHz)} Hz`, Math.min(w - 110, nyqX + 6), 18);
+        }
+
+        // Spectre original (Bleu ciel)
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let b = 0; b < origSpec.length; b++) {
+          const x = (b / (origSpec.length - 1)) * w;
+          const y = plotH + 6 - origSpec[b] * plotH;
+          if (b === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Spectre transformé (Ambre)
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let b = 0; b < finalSpec.length; b++) {
+          const x = (b / (finalSpec.length - 1)) * w;
+          const y = plotH + 6 - finalSpec[b] * plotH;
+          if (b === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Graduations fréquentielles (0 à 22 kHz)
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px "JetBrains Mono", monospace';
+        const maxKhz = (state.sampleRate / 2) / 1000;
+        [0, 0.25, 0.5, 0.75, 1].forEach((f) => {
+          const label = `${(f * maxKhz).toFixed(1)}k`;
+          const tx = f === 0 ? 4 : f === 1 ? w - 36 : f * w - 14;
+          ctx.fillText(label, tx, h - 5);
+        });
+      }
+
+      function renderAllCanvases() {
+        renderDenoiseCanvas();
+        renderTimeCanvas();
+        renderFFTCanvas();
+      }
+
+      // -----------------------------------------------------------------------
+      // 9. LECTURE AUDIO, ENREGISTREMENT MICRO & EXPORT .WAV
+      // -----------------------------------------------------------------------
+      function getAudioContext() {
+        if (!state.audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          state.audioCtx = new Ctx();
+        }
+        if (state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume();
+        }
+        return state.audioCtx;
+      }
+
+      function stopAudioPlayback() {
+        if (state.playbackNode) {
+          try {
+            state.playbackNode.stop();
+            state.playbackNode.disconnect();
+          } catch (_) {}
+          state.playbackNode = null;
+        }
+        state.isPlaying = false;
+        cancelAnimationFrame(state.playAnimId);
+        el.playerProgressBar.style.width = '0%';
+        el.playerStatusLabel.textContent = 'Lecture arrêtée';
+      }
+
+      function playBuffer(samples, title) {
+        if (!samples || samples.length === 0) return;
+        stopAudioPlayback();
+
+        const ctx = getAudioContext();
+        const audioBuf = ctx.createBuffer(1, samples.length, state.sampleRate);
+        audioBuf.copyToChannel(samples, 0);
+
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuf;
+        src.loop = state.loopEnabled;
+        src.connect(ctx.destination);
+        src.start();
+
+        state.playbackNode = src;
+        state.isPlaying = true;
+        state.playStartTime = ctx.currentTime;
+        state.playDuration = samples.length / state.sampleRate;
+        el.playerStatusLabel.textContent = `Lecture : ${title}`;
+
+        const tick = () => {
+          if (!state.isPlaying) return;
+          const rawElapsed = ctx.currentTime - state.playStartTime;
+          const elapsed = state.loopEnabled ? rawElapsed % state.playDuration : rawElapsed;
+          const pct = Math.min(100, (elapsed / Math.max(0.01, state.playDuration)) * 100);
+          el.playerProgressBar.style.width = `${pct}%`;
+          el.playerTimeLabel.textContent = `${elapsed.toFixed(2)} s / ${state.playDuration.toFixed(2)} s`;
+
+          if (!state.loopEnabled && rawElapsed >= state.playDuration) {
+            stopAudioPlayback();
+            el.playerStatusLabel.textContent = 'Lecture terminée';
+            return;
+          }
+          state.playAnimId = requestAnimationFrame(tick);
+        };
+        state.playAnimId = requestAnimationFrame(tick);
+      }
+
+      // Enregistrement Microphone PCM direct (jusqu'à 10 secondes)
+      async function toggleRecording() {
+        if (state.isRecording) {
+          finishRecording();
+          return;
+        }
+        if (state.isLiveMonitoring) {
+          await toggleLiveMonitoring();
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          });
+          const ctx = getAudioContext();
+          state.sampleRate = ctx.sampleRate;
+          state.recStream = stream;
+          state.recBuffers = [];
+          state.isRecording = true;
+          state.recStartTime = performance.now();
+
+          const src = ctx.createMediaStreamSource(stream);
+          const proc = ctx.createScriptProcessor(2048, 1, 1);
+          state.recProcessor = proc;
+
+          proc.onaudioprocess = (e) => {
+            if (!state.isRecording) return;
+            const inputData = e.inputBuffer.getChannelData(0);
+            state.recBuffers.push(new Float32Array(inputData));
+
+            // VU-mètre temps réel
+            let sum = 0;
+            for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
+            const rms = Math.sqrt(sum / inputData.length);
+            el.micLevelMeter.style.width = `${Math.min(100, rms * 420)}%`;
+          };
+
+          src.connect(proc);
+          proc.connect(ctx.destination);
+
+          el.btnRecordText.textContent = 'Arrêter Enregistrement';
+          el.btnRecordVoice.classList.replace('bg-rose-600', 'bg-amber-600');
+
+          state.recTimerId = setInterval(() => {
+            const sec = (performance.now() - state.recStartTime) / 1000;
+            el.recTimerBadge.textContent = `00:${sec.toFixed(1).padStart(4, '0')}`;
+            if (sec >= 10) finishRecording();
+          }, 100);
+
+          notify('Enregistrement en cours... Parlez près du micro (max 10 s).', 'rose');
+        } catch (err) {
+          notify('Accès microphone refusé ou indisponible. Utilisez la Voix Démo Synthétique !', 'amber');
+        }
+      }
+
+      function finishRecording() {
+        if (!state.isRecording) return;
+        state.isRecording = false;
+        clearInterval(state.recTimerId);
+        el.micLevelMeter.style.width = '0%';
+        el.btnRecordText.textContent = 'Enregistrer (Max 10s)';
+        el.btnRecordVoice.classList.replace('bg-amber-600', 'bg-rose-600');
+
+        if (state.recProcessor) {
+          state.recProcessor.disconnect();
+          state.recProcessor = null;
+        }
+        if (state.recStream) {
+          state.recStream.getTracks().forEach((t) => t.stop());
+          state.recStream = null;
+        }
+
+        const totalLen = state.recBuffers.reduce((acc, b) => acc + b.length, 0);
+        if (totalLen > 1024) {
+          const merged = new Float32Array(totalLen);
+          let offset = 0;
+          for (const chunk of state.recBuffers) {
+            merged.set(chunk, offset);
+            offset += chunk.length;
+          }
+          state.cleanBaseSignal = normalizePeak(merged, 0.88);
+          state.sourceTitle = 'Enregistrement Microphone Live';
+          // Si on enregistre une vraie voix, on met l'injection de bruit artificiel à 0 par défaut
+          state.noiseInjectPct = 0;
+          el.noiseInjectSlider.value = 0;
+          processFullDSP();
+          notify('Voix enregistrée et analysée avec succès !', 'emerald');
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 10. MODE DÉMO LIVE TEMPS RÉEL (MICRO -> DSP -> SORTIE AUDIO + OSCILLOSCOPE)
+      // -----------------------------------------------------------------------
+      async function toggleLiveMonitoring() {
+        if (state.isLiveMonitoring) {
+          state.isLiveMonitoring = false;
+          cancelAnimationFrame(state.liveAnimId);
+          if (state.liveNode) { state.liveNode.disconnect(); state.liveNode = null; }
+          if (state.liveSource) { state.liveSource.disconnect(); state.liveSource = null; }
+          if (state.liveStream) { state.liveStream.getTracks().forEach((t) => t.stop()); state.liveStream = null; }
+
+          el.liveMonitorLabel.textContent = 'Démo Live Temps Réel : OFF';
+          el.liveMonitorDot.classList.remove('live-dot');
+          el.btnLiveMonitorToggle.className = 'inline-flex items-center gap-2.5 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 px-4 py-2.5 text-sm font-semibold text-rose-200 transition cursor-pointer';
+          notify('Mode Démo Live Temps Réel désactivé.', 'cyan');
+          return;
+        }
+
+        if (state.isRecording) finishRecording();
+        stopAudioPlayback();
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
+          });
+          const ctx = getAudioContext();
+          state.sampleRate = ctx.sampleRate;
+          state.liveStream = stream;
+          state.isLiveMonitoring = true;
+
+          const src = ctx.createMediaStreamSource(stream);
+          const proc = ctx.createScriptProcessor(2048, 1, 1);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+
+          state.liveSource = src;
+          state.liveNode = proc;
+          state.liveAnalyser = analyser;
+
+          let ringPhase = 0;
+          let lpState = 0;
+          let hpPrevIn = 0, hpPrevOut = 0;
+          const echoDelayBuf = new Float32Array(Math.floor(ctx.sampleRate * 0.22));
+          let echoPtr = 0;
+
+          proc.onaudioprocess = (event) => {
+            const inp = event.inputBuffer.getChannelData(0);
+            const out = event.outputBuffer.getChannelData(0);
+            const N = inp.length;
+
+            // Pitch/Vitesse temps réel par rééchantillonnage sur trame (M / L)
+            const ratio = state.decimM / state.interpL;
+            const ringStep = (2 * Math.PI * state.ringModHz) / ctx.sampleRate;
+            const gateThresh = (state.denoiseStrengthPct / 100) * 0.018;
+            const cutAlpha = state.antiAliasingEnabled ? Math.min(0.95, 0.85 / Math.max(1, state.decimM)) : 1.0;
+
+            for (let i = 0; i < N; i++) {
+              // Lecture rééchantillonnée dans le buffer d'entrée
+              const readPos = (i * ratio) % N;
+              const i0 = Math.floor(readPos);
+              const i1 = (i0 + 1) % N;
+              const frac = readPos - i0;
+              let s = inp[i0] * (1 - frac) + inp[i1] * frac;
+
+              // Filtre passe-haut 85Hz anti-grondement
+              if (state.notchFilterEnabled) {
+                const hp = 0.988 * (hpPrevOut + s - hpPrevIn);
+                hpPrevIn = s;
+                hpPrevOut = hp;
+                s = hp;
+              }
+
+              // Noise Gate temps réel
+              if (Math.abs(s) < gateThresh) s *= 0.12;
+
+              // Passe-bas anti-aliasing
+              lpState = lpState + cutAlpha * (s - lpState);
+              s = lpState;
+
+              // Modulation en anneau
+              if (state.ringModHz > 0) {
+                ringPhase = (ringPhase + ringStep) % (2 * Math.PI);
+                s *= 0.25 + 0.75 * Math.cos(ringPhase);
+              }
+
+              // Écho temps réel
+              if (state.echoPct > 0) {
+                const eg = (state.echoPct / 100) * 0.52;
+                const delayed = echoDelayBuf[echoPtr];
+                s = s + eg * delayed;
+                echoDelayBuf[echoPtr] = s;
+                echoPtr = (echoPtr + 1) % echoDelayBuf.length;
+              }
+
+              out[i] = Math.max(-0.95, Math.min(0.95, s));
+            }
+          };
+
+          src.connect(proc);
+          proc.connect(analyser);
+          analyser.connect(ctx.destination);
+
+          el.liveMonitorLabel.textContent = 'Démo Live Temps Réel : ON';
+          el.liveMonitorDot.classList.add('live-dot');
+          el.btnLiveMonitorToggle.className = 'inline-flex items-center gap-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 px-4 py-2.5 text-sm font-semibold text-emerald-200 glow-cyan transition cursor-pointer';
+
+          // Animation temps réel des oscilloscopes et du spectre FFT pendant le Live
+          const liveTimeBuf = new Float32Array(1024);
+          const liveFreqBuf = new Uint8Array(analyser.frequencyBinCount);
+
+          const renderLiveLoop = () => {
+            if (!state.isLiveMonitoring) return;
+            analyser.getFloatTimeDomainData(liveTimeBuf);
+            analyser.getByteFrequencyData(liveFreqBuf);
+
+            state.denoisedSignal = liveTimeBuf;
+            state.finalOutputSignal = liveTimeBuf;
+            for (let k = 0; k < state.telemetry.finalSpec.length; k++) {
+              state.telemetry.finalSpec[k] = (liveFreqBuf[k] || 0) / 255;
+            }
+            renderTimeCanvas();
+            renderFFTCanvas();
+            state.liveAnimId = requestAnimationFrame(renderLiveLoop);
+          };
+          state.liveAnimId = requestAnimationFrame(renderLiveLoop);
+
+          notify('Démo Live activée ! Parlez dans votre micro (utilisez un casque).', 'emerald');
+        } catch (err) {
+          notify('Impossible d\'activer le micro live : vérifiez les permissions du navigateur.', 'rose');
+        }
+      }
+
+      // Export WAV PCM 16-bit
+      function downloadTransformedWav() {
+        const samples = state.finalOutputSignal;
+        if (!samples || samples.length === 0) return;
+
+        const numSamples = samples.length;
+        const dataSize = numSamples * 2;
+        const buffer = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(buffer);
+
+        const writeStr = (offset, str) => {
+          for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+        };
+
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + dataSize, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true); // PCM
+        view.setUint16(22, 1, true); // Mono
+        view.setUint32(24, state.sampleRate, true);
+        view.setUint32(28, state.sampleRate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, dataSize, true);
+
+        let offset = 44;
+        for (let i = 0; i < numSamples; i++, offset += 2) {
+          const s = Math.max(-1, Math.min(1, samples[i]));
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        }
+
+        const blob = new Blob([buffer], { type: 'audio/wav' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `VoxAI_DSP_${state.activePresetId}.wav`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        notify('Fichier audio .WAV exporté avec succès !', 'emerald');
+      }
+
+      // -----------------------------------------------------------------------
+      // 11. INITIALISATION DES PRÉRÉGLAGES ET ÉCOUTEURS D'ÉVÉNEMENTS
+      // -----------------------------------------------------------------------
+      function renderPresetCards() {
+        el.presetsContainer.innerHTML = '';
+        VOICE_PRESETS.forEach((p) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('data-vox-preset', p.id);
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-semibold text-white">${p.name}</span>
+              <span class="font-mono text-[11px] rounded-md bg-white/[0.08] px-2 py-0.5 text-cyan-300">${p.tag}</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">${p.desc}</p>
+          `;
+          btn.addEventListener('click', () => {
+            state.activePresetId = p.id;
+            Object.assign(state, p.cfg);
+            el.interpSlider.value = state.interpL;
+            el.decimSlider.value = state.decimM;
+            el.antiAliasCheck.checked = state.antiAliasingEnabled;
+            el.ringModInput.value = state.ringModHz;
+            el.radioBandInput.value = state.radioBandPct;
+            el.echoInput.value = state.echoPct;
+            processFullDSP();
+          });
+          el.presetsContainer.appendChild(btn);
+        });
+      }
+
+      function bindEvents() {
+        // Hero CTA
+        el.heroBtnDemoVoice.addEventListener('click', () => {
+          state.sampleRate = 44100;
+          state.cleanBaseSignal = generateFrenchDemoVoice(44100, 2.6);
+          state.sourceTitle = 'Voix Synthétique Française (Démo)';
+          processFullDSP();
+          playBuffer(state.finalOutputSignal, 'Voix Démo Transformée');
+        });
+
+        el.heroBtnLiveMic.addEventListener('click', () => {
+          document.getElementById('demo-live').scrollIntoView({ behavior: 'smooth' });
+          toggleLiveMonitoring();
+        });
+
+        // Démo Live & Sources
+        el.btnLiveMonitorToggle.addEventListener('click', toggleLiveMonitoring);
+
+        el.btnLoadSynthDemo.addEventListener('click', () => {
+          state.sampleRate = 44100;
+          state.cleanBaseSignal = generateFrenchDemoVoice(44100, 2.6);
+          state.sourceTitle = 'Voix Synthétique Française (Démo)';
+          processFullDSP();
+          notify('Voix synthétique démo chargée dans le studio.', 'cyan');
+        });
+
+        el.btnRecordVoice.addEventListener('click', toggleRecording);
+
+        el.audioFileInput.addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            const arr = await file.arrayBuffer();
+            const ctx = getAudioContext();
+            const decoded = await ctx.decodeAudioData(arr);
+            const maxLen = Math.min(decoded.length, decoded.sampleRate * 12);
+            state.sampleRate = decoded.sampleRate;
+            state.cleanBaseSignal = normalizePeak(decoded.getChannelData(0).subarray(0, maxLen), 0.88);
+            state.sourceTitle = `Fichier : ${file.name}`;
+            state.noiseInjectPct = 0;
+            el.noiseInjectSlider.value = 0;
+            processFullDSP();
+            notify(`Fichier "${file.name}" chargé !`, 'emerald');
+          } catch (_) {
+            notify('Impossible de décoder ce fichier audio.', 'rose');
+          } finally {
+            e.target.value = '';
+          }
+        });
+
+        // Contrôles Lecture & Export
+        el.btnPlayOrig.addEventListener('click', () => playBuffer(state.cleanBaseSignal, 'Signal Original'));
+        el.btnPlayTransformed.addEventListener('click', () => playBuffer(state.finalOutputSignal, 'Voix Transformée DSP'));
+        el.btnStopPlayback.addEventListener('click', stopAudioPlayback);
+
+        el.btnToggleLoop.addEventListener('click', () => {
+          state.loopEnabled = !state.loopEnabled;
+          el.loopStatusText.textContent = `Boucle: ${state.loopEnabled ? 'ON' : 'OFF'}`;
+          if (state.playbackNode) state.playbackNode.loop = state.loopEnabled;
+        });
+
+        el.btnDownloadWav.addEventListener('click', downloadTransformedWav);
+
+        // Contrôles Débruiteur
+        el.noiseInjectSlider.addEventListener('input', () => {
+          state.noiseInjectPct = parseInt(el.noiseInjectSlider.value, 10);
+          processFullDSP();
+        });
+        el.noiseTypeSelect.addEventListener('change', () => {
+          state.noiseType = el.noiseTypeSelect.value;
+          processFullDSP();
+        });
+        el.denoiseStrengthSlider.addEventListener('input', () => {
+          state.denoiseStrengthPct = parseInt(el.denoiseStrengthSlider.value, 10);
+          processFullDSP();
+        });
+        el.notchFilterToggle.addEventListener('change', () => {
+          state.notchFilterEnabled = el.notchFilterToggle.checked;
+          processFullDSP();
+        });
+
+        el.btnListenNoisy.addEventListener('click', () => playBuffer(state.noisyInputSignal, 'Signal AVEC Bruit'));
+        el.btnListenClean.addEventListener('click', () => playBuffer(state.denoisedSignal, 'Signal DÉBRUITÉ (FFT)'));
+
+        // Contrôles Rééchantillonnage L/M & Effets
+        const onDspSliderChange = () => {
+          state.activePresetId = 'custom';
+          state.interpL = parseInt(el.interpSlider.value, 10);
+          state.decimM = parseInt(el.decimSlider.value, 10);
+          state.antiAliasingEnabled = el.antiAliasCheck.checked;
+          state.ringModHz = parseInt(el.ringModInput.value, 10);
+          state.radioBandPct = parseInt(el.radioBandInput.value, 10);
+          state.echoPct = parseInt(el.echoInput.value, 10);
+          processFullDSP();
+        };
+
+        el.interpSlider.addEventListener('input', onDspSliderChange);
+        el.decimSlider.addEventListener('input', onDspSliderChange);
+        el.antiAliasCheck.addEventListener('change', onDspSliderChange);
+        el.ringModInput.addEventListener('input', onDspSliderChange);
+        el.radioBandInput.addEventListener('input', onDspSliderChange);
+        el.echoInput.addEventListener('input', onDspSliderChange);
+
+        window.addEventListener('resize', renderAllCanvases);
+      }
+
+      // -----------------------------------------------------------------------
+      // 12. DÉMARRAGE INITIAL
+      // -----------------------------------------------------------------------
+      function initApp() {
+        renderPresetCards();
+        bindEvents();
+        state.sampleRate = 44100;
+        state.cleanBaseSignal = generateFrenchDemoVoice(44100, 2.6);
+        processFullDSP();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>

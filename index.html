@@ -1277,20 +1277,63 @@
           if (e.data.size > 0) recordedChunks.push(e.data);
         };
 
-        mediaRecorder.onstop = async () => {
+ mediaRecorder.onstop = async () => {
           isRecording = false;
           $('btnRecord').innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg> Enregistrer';
           stream.getTracks().forEach((t) => t.stop());
 
-          const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType });
-          const arrayBuf = await blob.arrayBuffer();
-          const decoded = await ctx.decodeAudioData(arrayBuf);
-          cleanBuffer = decoded.getChannelData(0);
-          sampleRate = decoded.sampleRate;
-          $('fsTag').textContent = `Fs = ${(sampleRate / 1000).toFixed(1)} kHz`;
-          updatePipeline();
-          setStatus('Enregistrement Capturé');
-          setLog(`Voix enregistrée (${(cleanBuffer.length / sampleRate).toFixed(2)}s). Cliquez sur "▶ Voix Transformée".`);
+          try {
+            if (!recordedChunks || recordedChunks.length === 0) {
+              setLog('Aucun chunk audio reçu : parlez au moins 1 seconde avant d’arrêter.');
+              return;
+            }
+
+            if (ctx.state === 'suspended') {
+              await ctx.resume();
+            }
+
+            const mimeType = mediaRecorder.mimeType || 'audio/webm';
+            const blob = new Blob(recordedChunks, { type: mimeType });
+            if (blob.size < 64) {
+              setLog('Enregistrement trop court ou vide : réessayez en parlant plus fort.');
+              return;
+            }
+
+            const arrayBuf = await blob.arrayBuffer();
+            const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+            const rawChannel = new Float32Array(decoded.getChannelData(0));
+
+            // Normalize peak amplitude slightly if recording is very quiet so the waveform is visible
+            let peak = 0;
+            for (let i = 0; i < rawChannel.length; i++) {
+              const abs = Math.abs(rawChannel[i]);
+              if (abs > peak) peak = abs;
+            }
+
+            if (peak < 0.001) {
+              setLog('Silence détecté sur le micro : vérifiez le périphérique d’entrée sélectionné.');
+              return;
+            }
+
+            const boost = peak < 0.15 ? Math.min(6, 0.45 / peak) : 1;
+            cleanBuffer = new Float32Array(rawChannel.length);
+            for (let i = 0; i < rawChannel.length; i++) {
+              cleanBuffer[i] = Math.max(-0.95, Math.min(0.95, rawChannel[i] * boost));
+            }
+
+            sampleRate = decoded.sampleRate;
+            $('fsTag').textContent = `Fs = ${(sampleRate / 1000).toFixed(1)} kHz`;
+            updatePipeline();
+            setStatus('Enregistrement Capturé');
+            setLog(`Voix capturée (${(cleanBuffer.length / sampleRate).toFixed(2)}s, pic ${(peak * 100).toFixed(1)}%). Lecture automatique...`);
+
+            // Play original voice immediately so you know your voice was captured
+            playFloatBuffer(cleanBuffer, 'Votre Voix Enregistrée');
+          } catch (err) {
+            console.error('Recording decode failed:', err);
+            setStatus('Erreur Capture Micro');
+            setLog(`Impossible de décoder l’audio (${err.name || err.message}).`);
+          }
         };
 
         mediaRecorder.start();
